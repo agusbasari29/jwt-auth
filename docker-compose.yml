@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database Service
+  db:
+    image: postgres:15-alpine
+    container_name: go_jwt_postgres_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: yourpassword
+      POSTGRES_DB: go_jwt_db
+    ports:
+      - "5432:5432" # Expose port to host for direct access if needed
+    volumes:
+      - postgres_data:/var/lib/postgresql/data # Persist database data
+    networks:
+      - app_network
+
+  # Golang Backend Service
+  backend:
+    build:
+      context: ./path/to/your/go-jwt-clean-api # Ganti dengan path ke proyek Golang Anda
+      dockerfile: Dockerfile
+    container_name: go_jwt_backend
+    environment:
+      # Database connection settings (uses service name 'db' as host)
+      DB_HOST: db
+      DB_USER: postgres
+      DB_PASSWORD: yourpassword
+      DB_NAME: go_jwt_db
+      DB_PORT: 5432
+      DB_SSLMODE: disable
+      # JWT Secret Key
+      JWT_SECRET_KEY: your_very_secret_and_long_jwt_key_for_production_use_a_longer_random_string
+    ports:
+      - "8080:8080" # Expose backend port to host
+    depends_on:
+      - db # Ensure db starts before backend
+    networks:
+      - app_network
+    # Optional: Add healthcheck for backend
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"] # Ganti dengan endpoint health Anda jika ada
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Next.js Frontend Service
+  frontend:
+    build:
+      context: ./path/to/your/nextjs-jwt-frontend # Ganti dengan path ke proyek Next.js Anda
+      dockerfile: Dockerfile
+    container_name: go_jwt_frontend
+    environment:
+      # URL for the backend API, accessible from the frontend container
+      # Jika frontend memanggil backend dari dalam jaringan Docker:
+      # NEXT_PUBLIC_API_URL: http://backend:8080
+      # Jika frontend (di browser) memanggil backend via host (karena backend port di-expose):
+      NEXT_PUBLIC_API_URL: http://localhost:8080
+    ports:
+      - "3000:3000" # Expose frontend port to host
+    depends_on:
+      - backend # Ensure backend starts before frontend
+    networks:
+      - app_network
+
+volumes:
+  postgres_data:
+
+networks:
+  app_network:
+    driver: bridge
